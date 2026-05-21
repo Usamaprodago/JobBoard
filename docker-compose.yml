@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: jobboard-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: jobboard
+      POSTGRES_PASSWORD: jobboard123
+      POSTGRES_DB: jobboard
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U jobboard']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # NestJS Backend
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: jobboard-server
+    restart: unless-stopped
+    ports:
+      - '3001:3001'
+    environment:
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_USER: jobboard
+      DATABASE_PASSWORD: jobboard123
+      DATABASE_NAME: jobboard
+      DATABASE_SSL: false
+      JWT_SECRET: super-secret-jwt-key-change-in-production
+      JWT_EXPIRES_IN: 7d
+      PORT: 3001
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./server/uploads:/app/uploads
+
+  # React Frontend
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: jobboard-client
+    restart: unless-stopped
+    ports:
+      - '5173:5173'
+    environment:
+      - VITE_API_URL=http://localhost:3001/api
+    depends_on:
+      - server
+
+volumes:
+  pgdata:
